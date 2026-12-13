@@ -25,6 +25,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Refresh player dataset
+        env:
+          APISH_KEY: ${{ secrets.APISH_KEY }}
         run: python scripts/update_players.py
       - name: Commit updated data
         run: |
