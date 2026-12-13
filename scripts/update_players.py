@@ -95,7 +95,7 @@ def main():
                     "marketValue": parse_market_value(item.get("market_value")),
                     "profileUrl": item.get("url") or f"https://www.transfermarkt.com/-/profil/spieler/{player_id}",
                 }
-            page = payload.get("next_page)
+            page = payload.get("next_page")
 
     players = list(all_results.values())
     players.sort(key=lambda player: player["marketValue"] if player["marketValue"] is not None else -1, reverse=True)
