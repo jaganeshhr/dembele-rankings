@@ -80,7 +80,7 @@ def main():
         while page:
             payload = request_json(search_term, page, api_key)
             for item in payload.get("players", []):
-                name = item.get("name") or ""
+                name = item.get("name") or item.get("player") or ""
                 player_id = str(item.get("player_id") or item.get("id") or "")
                 if not player_id or not is_dembele_surname(name):
                     continue
