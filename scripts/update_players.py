@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""Fetch Dembele surname matches and refresh the static JSON dataset."""
+"""Fetch exact Dembele surname matches and refresh the static JSON dataset."""
 import json
 import re
-import time
 import unicodedata
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-API_ROOT = "https://transfermarkt-api.fly.dev"
+API_ROOT = "https://api.api.sh/transfermarkt/v1/search"
 OUTPUT = Path("data/players.json")
 SEARCH_TERM = "Dembele"
-REQUEST_DELAY_SECONDS = 2.0  # Public demo API documents a 2 requests / 3 seconds limit.
 USER_AGENT = "DembeleRankings/1.0 (GitHub Actions; static community project)"
 
 
@@ -22,45 +21,80 @@ def normalized(text):
     return "".join(char for char in text if not unicodedata.combining(char)).casefold()
 
 
-def request_json(url):
-    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
-
-
 def is_dembele_surname(name):
-    # Accept both Dembele and Dembélé, but only when it is the final name token.
+    # Accept Dembele and Dembélé, but require it to be the final name token.
     tokens = re.findall(r"[^\W_]+", normalized(name), flags=re.UNICODE)
     return bool(tokens) and tokens[-1] == "dembele"
 
 
+def parse_market_value(value):
+    """Convert API.SH display values such as €15.00M or €100.0K into EUR."""
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        value = value.get("value")
+        return int(value) if value is not None else None
+    if isinstance(value, (int, float)):
+        return int(value)
+
+    raw = str(value).strip().replace(",", ".")
+    match = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(bn|b|m|k)?\b", raw, re.IGNORECASE)
+    if not match:
+        return None
+    try:
+        amount = Decimal(match.group(1))
+    except InvalidOperation:
+        return None
+    suffix = (match.group(2) or "").lower()
+    multiplier = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "bn": 1_000_000_000}.get(suffix, 1)
+    return int(amount * multiplier)
+
+
+def request_json(page, api_key):
+    query = urlencode({"q": SEARCH_TERM, "page": page})
+    request = Request(
+        f"{API_ROOT}?{query}",
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json",
+            "x-api-key": api_key,
+        },
+    )
+    with urlopen(request, timeout=60) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if payload.get("success") is False:
+        raise RuntimeError(payload.get("error", "API.SH returned an unsuccessful response"))
+    return payload
+
+
 def main():
+    import os
+
+    api_key = os.environ.get("APISH_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("Missing APISH_KEY. Add it as a GitHub Actions repository secret.")
+
     all_results = {}
     page = 1
-    last_page = 1
-    while page <= last_page:
-        url = f"{API_ROOT}/players/search/{quote(SEARCH_TERM)}?page_number={page}"
-        payload = request_json(url)
-        results = payload.get("results", [])
-        for item in results:
+    while page:
+        payload = request_json(page, api_key)
+        for item in payload.get("players", []):
             name = item.get("name") or ""
-            player_id = str(item.get("id") or "")
-            if player_id and is_dembele_surname(name):
-                club = item.get("club") or {}
-                all_results[player_id] = {
-                    "id": player_id,
-                    "name": name,
-                    "position": item.get("position"),
-                    "club": club.get("name") if isinstance(club, dict) else club,
-                    "age": item.get("age"),
-                    "nationalities": item.get("nationalities") or [],
-                    "marketValue": item.get("marketValue", item.get("market_value")),
-                    "profileUrl": f"https://www.transfermarkt.com/-/profil/spieler/{player_id}",
-                }
-        last_page = int(payload.get("lastPageNumber", payload.get("last_page_number", page)) or page)
-        page += 1
-        if page <= last_page:
-            time.sleep(REQUEST_DELAY_SECONDS)
+            player_id = str(item.get("player_id") or item.get("id") or "")
+            if not player_id or not is_dembele_surname(name):
+                continue
+            club = item.get("club") or {}
+            all_results[player_id] = {
+                "id": player_id,
+                "name": name,
+                "position": item.get("position"),
+                "club": club.get("name") if isinstance(club, dict) else club,
+                "age": item.get("age"),
+                "nationalities": item.get("nationalities") or [],
+                "marketValue": parse_market_value(item.get("market_value")),
+                "profileUrl": item.get("url") or f"https://www.transfermarkt.com/-/profil/spieler/{player_id}",
+            }
+        page = payload.get("next_page")
 
     players = list(all_results.values())
     players.sort(key=lambda player: player["marketValue"] if player["marketValue"] is not None else -1, reverse=True)
@@ -69,7 +103,7 @@ def main():
 
     data = {
         "updatedAt": datetime.now(timezone.utc).isoformat(),
-        "source": API_ROOT,
+        "source": "https://api.sh/transfermarkt-api",
         "players": players,
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
