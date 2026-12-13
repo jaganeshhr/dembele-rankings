@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 API_ROOT = "https://api.api.sh/transfermarkt/v1/search"
 OUTPUT = Path("data/players.json")
-SEARCH_TERM = "Dembele"
+SEARCH_TERMS = ("Dembele", "Dembélé")
 USER_AGENT = "DembeleRankings/1.0 (GitHub Actions; static community project)"
 
 
@@ -50,8 +50,8 @@ def parse_market_value(value):
     return int(amount * multiplier)
 
 
-def request_json(page, api_key):
-    query = urlencode({"q": SEARCH_TERM, "page": page})
+def request_json(search_term, page, api_key):
+    query = urlencode({"q": search_term, "page": page})
     request = Request(
         f"{API_ROOT}?{query}",
         headers={
@@ -75,26 +75,27 @@ def main():
         raise RuntimeError("Missing APISH_KEY. Add it as a GitHub Actions repository secret.")
 
     all_results = {}
-    page = 1
-    while page:
-        payload = request_json(page, api_key)
-        for item in payload.get("players", []):
-            name = item.get("name") or ""
-            player_id = str(item.get("player_id") or item.get("id") or "")
-            if not player_id or not is_dembele_surname(name):
-                continue
-            club = item.get("club") or {}
-            all_results[player_id] = {
-                "id": player_id,
-                "name": name,
-                "position": item.get("position"),
-                "club": club.get("name") if isinstance(club, dict) else club,
-                "age": item.get("age"),
-                "nationalities": item.get("nationalities") or [],
-                "marketValue": parse_market_value(item.get("market_value")),
-                "profileUrl": item.get("url") or f"https://www.transfermarkt.com/-/profil/spieler/{player_id}",
-            }
-        page = payload.get("next_page")
+    for search_term in SEARCH_TERMS:
+        page = 1
+        while page:
+            payload = request_json(search_term, page, api_key)
+            for item in payload.get("players", []):
+                name = item.get("name") or ""
+                player_id = str(item.get("player_id") or item.get("id") or "")
+                if not player_id or not is_dembele_surname(name):
+                    continue
+                club = item.get("club") or {}
+                all_results[player_id] = {
+                    "id": player_id,
+                    "name": name,
+                    "position": item.get("position"),
+                    "club": club.get("name") if isinstance(club, dict) else club,
+                    "age": item.get("age"),
+                    "nationalities": item.get("nationalities") or [],
+                    "marketValue": parse_market_value(item.get("market_value")),
+                    "profileUrl": item.get("url") or f"https://www.transfermarkt.com/-/profil/spieler/{player_id}",
+                }
+            page = payload.get("next_page)
 
     players = list(all_results.values())
     players.sort(key=lambda player: player["marketValue"] if player["marketValue"] is not None else -1, reverse=True)
