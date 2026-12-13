@@ -7,7 +7,7 @@ A static, GitHub Pages-friendly leaderboard of footballers whose **surname is De
 - The site is plain HTML, CSS and JavaScript. No build step or server is needed.
 - A scheduled GitHub Actions workflow searches API.SH's Transfermarkt data endpoint, follows all result pages, filters for an exact surname match (accent-insensitive), and writes `data/players.json`.
 - GitHub Pages serves the site. Visitors never call the data provider directly, and the API key is never exposed in browser code.
-- The workflow runs every Monday at 06:20 UTC and can also be started manually.
+- The workflow runs daily at 06:20 UTC and can also be started manually.
 
 ## Data provider and usage
 
