@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a2c">
+  <meta name="description" content="A live ranking of footballers named Dembele by Transfermarkt market value.">
+  <title>Dembele Rankings — Market Value Index</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="site-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Dembele Rankings home">
+        <span class="brand-mark">D<span>.</span></span>
+        <span class="brand-name">DEMbele<span> / INDEX</span></span>
+      </a>
+      <div class="live-indicator"><span></span> MARKET WATCH</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">THE SURNAME SERIES <span>NO. 001</span></p>
+          <h1>One name.<br><em>Every value.</em></h1>
+          <p class="hero-description">A global leaderboard of footballers named Dembele, ranked by their latest Transfermarkt market valuation.</p>
+          <div class="hero-meta">
+            <div><span class="meta-label">PLAYERS TRACKED</span><strong id="player-count">—</strong></div>
+            <div><span class="meta-label">LAST DATA UPDATE</span><strong id="last-updated">—</strong></div>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <div class="hero-monogram">D</div>
+          <div class="hero-art-caption">MARKET VALUE<br>TRACKER / 2026</div>
+          <div class="hero-cross">+</div>
+        </div>
+      </section>
+
+      <section class="leaderboard-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">THE RANKINGS</p><h2>Dembele leaderboard</h2></div>
+          <div class="currency-tag">VALUES IN <b>EUR €</b></div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-wrap"><span class="search-icon">⌕</span><input id="search" type="search" placeholder="Search player or club…" autocomplete="off"></label>
+          <label class="sort-wrap"><span>SORT BY</span><select id="sort"><option value="value">Market value</option><option value="name">Player name</option><option value="age">Age</option></select></label>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th class="rank-col">RANK</th><th>PLAYER</th><th class="club-col">CLUB</th><th class="position-col">POSITION</th><th class="age-col">AGE</th><th class="value-col">MARKET VALUE <span>↕</span></th></tr></thead>
+            <tbody id="rankings-body"><tr><td colspan="6" class="state-cell"><span class="loader"></span> Loading the latest rankings…</td></tr></tbody>
+          </table>
+        </div>
+        <div id="empty-state" class="empty-state" hidden>No players match that search.</div>
+        <div id="error-state" class="error-state" hidden>We couldn't load the rankings right now. Please try again later.</div>
+        <div class="table-footer"><span id="result-count">—</span><span>RANKED BY MARKET VALUE <b>↓</b></span></div>
+      </section>
+
+      <section class="note-strip">
+        <span class="note-icon">i</span>
+        <p>Market values are Transfermarkt estimates, not confirmed transfer fees or player salaries. Rankings refresh automatically each week.</p>
+        <a href="https://www.transfermarkt.com/" target="_blank" rel="noreferrer">SOURCE: TRANSFERMARKT ↗</a>
+      </section>
+    </main>
+
+    <footer><span>DEMbele / INDEX</span><span>BUILT FOR THE LOVE OF THE GAME.</span><a href="https://github.com/jaganeshhr/dembele-rankings" target="_blank" rel="noreferrer">GITHUB ↗</a></footer>
+  </div>
+</body>
+</html>
