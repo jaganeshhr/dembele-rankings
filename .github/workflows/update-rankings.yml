@@ -3,7 +3,7 @@ name: Update Dembele rankings
 on:
   workflow_dispatch:
   schedule:
-    - cron: "20 6 * * 1"
+    - cron: "20 6 * * *"
 
 permissions:
   contents: write
