@@ -1,6 +1,11 @@
 name: Update Dembele rankings
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/update_players.py"
+      - ".github/workflows/update-rankings.yml"
   workflow_dispatch:
   schedule:
     - cron: "20 6 * * *"
