@@ -1,6 +1,11 @@
-# Dembele Rankings
+# Football Name Rankings
 
-A static, GitHub Pages-friendly leaderboard of footballers whose **surname is Dembele/Dembélé**, ranked by their latest Transfermarkt market valuation.
+A static, GitHub Pages-friendly leaderboard of footballers matching these name rules, ranked by their latest Transfermarkt market valuation:
+
+- **Dembele/Dembélé, Silva, Mendy:** surname matches.
+- **Ronaldo:** first-name or surname matches.
+
+Matching is accent-insensitive, and duplicate players returned by multiple searches are merged by player ID.
 
 ## How it works
 
@@ -21,7 +26,7 @@ Transfermarkt does not offer an official public developer API. API.SH is a third
 2. In this repository, open **Settings → Secrets and variables → Actions → New repository secret**. Name it `APISH_KEY` and paste the key as its value.
 3. Open **Settings → Pages** and choose **GitHub Actions** as the build/deployment source.
 4. Open **Actions** and enable workflows if GitHub asks.
-5. Run **Update Dembele rankings** manually once from the Actions tab. The workflow updates the JSON dataset and deploys the site.
+5. Run **Update football name rankings** manually once from the Actions tab. The workflow updates the JSON dataset and deploys the site.
 
 The GitHub Pages URL will be:
 
