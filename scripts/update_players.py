@@ -1,134 +1,139 @@
 #!/usr/bin/env python3
-"""Fetch footballers matching the tracked name rules and refresh the static dataset."""
+"""Build separate surname/first-name rankings from API.SH Transfermarkt search."""
 import json
+import os
 import re
 import unicodedata
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-API_ROOT = "https://api.api.sh/transfermarkt/v1/search"
+API_URL = "https://api.api.sh/transfermarkt/v1/search"
 OUTPUT = Path("data/players.json")
-# Search each spelling/name independently, then apply exact token rules below.
-SEARCH_TERMS = ("Dembele", "Dembélé", "Ronaldo", "Silva", "Mendy")
-USER_AGENT = "FootballNameRankings/1.0 (GitHub Actions; static community project)"
+SEARCHES = {
+    "dembele": ("Dembele", "Dembélé"),
+    "silva": ("Silva",),
+    "ronaldo": ("Ronaldo",),
+    "mendy": ("Mendy",),
+}
+MAX_PAGES_PER_SEARCH = 40
 
 
-def normalized(text):
-    text = unicodedata.normalize("NFKD", text or "")
-    return "".join(char for char in text if not unicodedata.combining(char)).casefold()
+def normalize(value):
+    value = unicodedata.normalize("NFKD", str(value or ""))
+    return "".join(c for c in value if not unicodedata.combining(c)).casefold()
 
 
-def name_tokens(name):
-    return re.findall(r"[^\W_]+", normalized(name), flags=re.UNICODE)
+def tokens(name):
+    return re.findall(r"[^\W_]+", normalize(name), flags=re.UNICODE)
 
 
-def matches_tracked_name(name):
-    """Dembele, Silva and Mendy as surnames; Ronaldo as first or last name."""
-    tokens = name_tokens(name)
-    if not tokens:
+def category_matches(name, category):
+    parts = tokens(name)
+    if not parts:
         return False
-    surname = tokens[-1]
-    first_name = tokens[0]
-    return (
-        surname in {"dembele", "silva", "mendy"}
-        or first_name == "ronaldo"
-        or surname == "ronaldo"
-    )
+    if category == "ronaldo":
+        return parts[0] == "ronaldo" or parts[-1] == "ronaldo"
+    return parts[-1] == category
 
 
-def parse_market_value(value):
-    """Convert API.SH display values such as €15.00M or €100.0K into EUR."""
+def parse_value(value):
     if value is None:
         return None
     if isinstance(value, dict):
-        value = value.get("value")
-        return int(value) if value is not None else None
+        return value.get("value")
     if isinstance(value, (int, float)):
         return int(value)
-
     raw = str(value).strip().replace(",", ".")
-    match = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(bn|b|m|k)?\b", raw, re.IGNORECASE)
+    match = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(bn|b|m|k)?\b", raw, re.I)
     if not match:
         return None
-    try:
-        amount = Decimal(match.group(1))
-    except InvalidOperation:
-        return None
-    suffix = (match.group(2) or "").lower()
-    multiplier = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "bn": 1_000_000_000}.get(suffix, 1)
-    return int(amount * multiplier)
+    multiplier = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "bn": 1_000_000_000}
+    return int(float(match.group(1)) * multiplier.get((match.group(2) or "").lower(), 1))
 
 
-def request_json(search_term, page, api_key):
-    query = urlencode({"q": search_term, "page": page})
+def request_page(query, page, api_key):
+    params = {"q": query}
+    if page > 1:
+        params["page"] = page
     request = Request(
-        f"{API_ROOT}?{query}",
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "application/json",
-            "x-api-key": api_key,
-        },
+        f"{API_URL}?{urlencode(params)}",
+        headers={"x-api-key": api_key, "Accept": "application/json"},
     )
-    with urlopen(request, timeout=60) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    if payload.get("success") is False:
-        raise RuntimeError(payload.get("error", "API.SH returned an unsuccessful response"))
-    return payload
+    try:
+        with urlopen(request, timeout=45) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:500]
+        raise RuntimeError(f"API.SH HTTP {exc.code} for q={query!r}, page={page}: {detail}") from exc
+    if data.get("success") is False:
+        raise RuntimeError(f"API.SH error for q={query!r}, page={page}: {data.get('error')}")
+    return data
+
+
+def to_record(item):
+    player_id = str(item.get("player_id") or item.get("id") or "")
+    name = item.get("name") or item.get("player") or ""
+    club = item.get("club")
+    if isinstance(club, dict):
+        club = club.get("name")
+    return {
+        "id": player_id,
+        "name": name,
+        "position": item.get("position"),
+        "club": club,
+        "age": item.get("age"),
+        "nationalities": item.get("nationalities") or [],
+        "marketValue": parse_value(item.get("market_value")),
+        "profileUrl": item.get("url") or (f"https://www.transfermarkt.com/-/profil/spieler/{player_id}" if player_id else None),
+    }
 
 
 def main():
-    import os
-
     api_key = os.environ.get("APISH_KEY", "").strip()
     if not api_key:
-        raise RuntimeError("Missing APISH_KEY. Add it as a GitHub Actions repository secret.")
+        raise RuntimeError("Missing APISH_KEY repository secret.")
 
-    all_results = {}
-    request_count = 0
-    for search_term in SEARCH_TERMS:
-        page = 1
-        while page:
-            payload = request_json(search_term, page, api_key)
-            request_count += 1
-            for item in payload.get("players", []):
-                name = item.get("name") or item.get("player") or ""
-                player_id = str(item.get("player_id") or item.get("id") or "")
-                if not player_id or not matches_tracked_name(name):
-                    continue
-                club = item.get("club") or {}
-                all_results[player_id] = {
-                    "id": player_id,
-                    "name": name,
-                    "position": item.get("position"),
-                    "club": club.get("name") if isinstance(club, dict) else club,
-                    "age": item.get("age"),
-                    "nationalities": item.get("nationalities") or [],
-                    "marketValue": parse_market_value(item.get("market_value")),
-                    "profileUrl": item.get("url") or f"https://www.transfermarkt.com/-/profil/spieler/{player_id}",
-                }
-            page = payload.get("next_page")
+    categories = {key: {} for key in SEARCHES}
+    calls = 0
+    for category, queries in SEARCHES.items():
+        for query in queries:
+            page = 1
+            while page:
+                if page > MAX_PAGES_PER_SEARCH:
+                    raise RuntimeError(f"Stopped {query!r}: exceeded safety limit of {MAX_PAGES_PER_SEARCH} pages.")
+                data = request_page(query, page, api_key)
+                calls += 1
+                for item in data.get("players", []):
+                    record = to_record(item)
+                    if record["id"] and category_matches(record["name"], category):
+                        categories[category][record["id"]] = record
+                page = data.get("next_page")
 
-    players = list(all_results.values())
-    players.sort(key=lambda player: player["marketValue"] if player["marketValue"] is not None else -1, reverse=True)
-    if not players:
-        raise RuntimeError("The provider returned zero players matching the tracked name rules; keeping the previous dataset.")
+    ranked = {}
+    for category, records in categories.items():
+        ranked[category] = sorted(
+            records.values(),
+            key=lambda p: p["marketValue"] if p["marketValue"] is not None else -1,
+            reverse=True,
+        )
+
+    total = sum(len(rows) for rows in ranked.values())
+    if total == 0:
+        raise RuntimeError("API.SH returned no matching players; previous dataset preserved.")
 
     data = {
         "updatedAt": datetime.now(timezone.utc).isoformat(),
         "source": "https://api.sh/transfermarkt-api",
-        "matchingRules": {
-            "surname": ["Dembele", "Silva", "Mendy"],
-            "firstOrLastName": ["Ronaldo"],
-        },
-        "players": players,
+        "categories": ranked,
+        "counts": {key: len(rows) for key, rows in ranked.items()},
+        "players": [player for rows in ranked.values() for player in rows],
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Saved {len(players)} matching players from {request_count} API search requests to {OUTPUT}")
+    print("Saved " + ", ".join(f"{key}={len(rows)}" for key, rows in ranked.items()) + f" players; {calls} search calls.")
 
 
 if __name__ == "__main__":
