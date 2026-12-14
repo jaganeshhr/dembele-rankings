@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch exact Dembele surname matches and refresh the static JSON dataset."""
+"""Fetch footballers matching the tracked name rules and refresh the static dataset."""
 import json
 import re
 import unicodedata
@@ -12,8 +12,9 @@ from urllib.request import Request, urlopen
 
 API_ROOT = "https://api.api.sh/transfermarkt/v1/search"
 OUTPUT = Path("data/players.json")
-SEARCH_TERMS = ("Dembele", "Dembélé")
-USER_AGENT = "DembeleRankings/1.0 (GitHub Actions; static community project)"
+# Search each spelling/name independently, then apply exact token rules below.
+SEARCH_TERMS = ("Dembele", "Dembélé", "Ronaldo", "Silva", "Mendy")
+USER_AGENT = "FootballNameRankings/1.0 (GitHub Actions; static community project)"
 
 
 def normalized(text):
@@ -21,10 +22,22 @@ def normalized(text):
     return "".join(char for char in text if not unicodedata.combining(char)).casefold()
 
 
-def is_dembele_surname(name):
-    # Accept Dembele and Dembélé, but require it to be the final name token.
-    tokens = re.findall(r"[^\W_]+", normalized(name), flags=re.UNICODE)
-    return bool(tokens) and tokens[-1] == "dembele"
+def name_tokens(name):
+    return re.findall(r"[^\W_]+", normalized(name), flags=re.UNICODE)
+
+
+def matches_tracked_name(name):
+    """Dembele, Silva and Mendy as surnames; Ronaldo as first or last name."""
+    tokens = name_tokens(name)
+    if not tokens:
+        return False
+    surname = tokens[-1]
+    first_name = tokens[0]
+    return (
+        surname in {"dembele", "silva", "mendy"}
+        or first_name == "ronaldo"
+        or surname == "ronaldo"
+    )
 
 
 def parse_market_value(value):
@@ -75,14 +88,16 @@ def main():
         raise RuntimeError("Missing APISH_KEY. Add it as a GitHub Actions repository secret.")
 
     all_results = {}
+    request_count = 0
     for search_term in SEARCH_TERMS:
         page = 1
         while page:
             payload = request_json(search_term, page, api_key)
+            request_count += 1
             for item in payload.get("players", []):
                 name = item.get("name") or item.get("player") or ""
                 player_id = str(item.get("player_id") or item.get("id") or "")
-                if not player_id or not is_dembele_surname(name):
+                if not player_id or not matches_tracked_name(name):
                     continue
                 club = item.get("club") or {}
                 all_results[player_id] = {
@@ -100,16 +115,20 @@ def main():
     players = list(all_results.values())
     players.sort(key=lambda player: player["marketValue"] if player["marketValue"] is not None else -1, reverse=True)
     if not players:
-        raise RuntimeError("The provider returned zero exact Dembele surname matches; keeping the previous dataset.")
+        raise RuntimeError("The provider returned zero players matching the tracked name rules; keeping the previous dataset.")
 
     data = {
         "updatedAt": datetime.now(timezone.utc).isoformat(),
         "source": "https://api.sh/transfermarkt-api",
+        "matchingRules": {
+            "surname": ["Dembele", "Silva", "Mendy"],
+            "firstOrLastName": ["Ronaldo"],
+        },
         "players": players,
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Saved {len(players)} Dembele surname matches to {OUTPUT}")
+    print(f"Saved {len(players)} matching players from {request_count} API search requests to {OUTPUT}")
 
 
 if __name__ == "__main__":
