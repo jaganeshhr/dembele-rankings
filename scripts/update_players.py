@@ -21,7 +21,7 @@ SEARCHES = {
 }
 # Search returns 10 players per page. Keep a hard ceiling to protect the
 # monthly API credit allowance, but save the results collected if reached.
-MAX_PAGES_PER_QUERY = 150
+MAX_PAGES_PER_QUERY = 25
 TIMEOUT_SECONDS = 120
 
 
