@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Build separate surname/first-name rankings from API.SH Transfermarkt search."""
+"""Refresh separate surname-based Transfermarkt player rankings using API.SH."""
 import json
 import os
 import re
+import time
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,12 +14,15 @@ from urllib.request import Request, urlopen
 API_URL = "https://api.api.sh/transfermarkt/v1/search"
 OUTPUT = Path("data/players.json")
 SEARCHES = {
-    "dembele": ("Dembele", "Dembélé"),
+    "dembele": ("Dembele",),
     "silva": ("Silva",),
     "ronaldo": ("Ronaldo",),
     "mendy": ("Mendy",),
 }
-MAX_PAGES_PER_SEARCH = 40
+# Search returns 10 players per page. Keep a hard ceiling to protect the
+# monthly API credit allowance, but save the results collected if reached.
+MAX_PAGES_PER_QUERY = 150
+TIMEOUT_SECONDS = 120
 
 
 def normalize(value):
@@ -34,43 +38,52 @@ def category_matches(name, category):
     parts = tokens(name)
     if not parts:
         return False
-    if category == "ronaldo":
-        return parts[0] == "ronaldo" or parts[-1] == "ronaldo"
-    return parts[-1] == category
+    return (parts[0] == "ronaldo" or parts[-1] == "ronaldo") if category == "ronaldo" else parts[-1] == category
 
 
 def parse_value(value):
     if value is None:
         return None
     if isinstance(value, dict):
-        return value.get("value")
+        value = value.get("value")
+        return int(value) if value is not None else None
     if isinstance(value, (int, float)):
         return int(value)
     raw = str(value).strip().replace(",", ".")
     match = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(bn|b|m|k)?\b", raw, re.I)
     if not match:
         return None
-    multiplier = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "bn": 1_000_000_000}
-    return int(float(match.group(1)) * multiplier.get((match.group(2) or "").lower(), 1))
+    scale = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "bn": 1_000_000_000}
+    return int(float(match.group(1)) * scale.get((match.group(2) or "").lower(), 1))
 
 
 def request_page(query, page, api_key):
     params = {"q": query}
-    if page > 1:
+    if page is not None:
         params["page"] = page
     request = Request(
         f"{API_URL}?{urlencode(params)}",
-        headers={"x-api-key": api_key, "Accept": "application/json"},
+        headers={"x-api-key": api_key, "Accept": "application/json", "User-Agent": "DembeleRankings/1.0"},
     )
-    try:
-        with urlopen(request, timeout=45) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace")[:500]
-        raise RuntimeError(f"API.SH HTTP {exc.code} for q={query!r}, page={page}: {detail}") from exc
-    if data.get("success") is False:
-        raise RuntimeError(f"API.SH error for q={query!r}, page={page}: {data.get('error')}")
-    return data
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            if payload.get("success") is False:
+                raise RuntimeError(f"API.SH rejected q={query!r}, page={page}: {payload.get('error')}")
+            return payload
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")[:500]
+            if exc.code in (429, 502, 503) and attempt < 2:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise RuntimeError(f"API.SH HTTP {exc.code}, q={query!r}, page={page}: {detail}") from exc
+        except (URLError, TimeoutError) as exc:
+            if attempt < 2:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise RuntimeError(f"API.SH connection failure, q={query!r}, page={page}: {exc}") from exc
+    raise RuntimeError(f"API.SH request failed, q={query!r}, page={page}")
 
 
 def to_record(item):
@@ -97,43 +110,48 @@ def main():
         raise RuntimeError("Missing APISH_KEY repository secret.")
 
     categories = {key: {} for key in SEARCHES}
+    stats = {}
     calls = 0
     for category, queries in SEARCHES.items():
         for query in queries:
-            page = 1
-            while page:
-                if page > MAX_PAGES_PER_SEARCH:
-                    raise RuntimeError(f"Stopped {query!r}: exceeded safety limit of {MAX_PAGES_PER_SEARCH} pages.")
-                data = request_page(query, page, api_key)
+            page = None
+            pages = 0
+            while True:
+                payload = request_page(query, page, api_key)
                 calls += 1
-                for item in data.get("players", []):
+                pages += 1
+                for item in payload.get("players", []):
                     record = to_record(item)
                     if record["id"] and category_matches(record["name"], category):
                         categories[category][record["id"]] = record
-                page = data.get("next_page")
+                next_page = payload.get("next_page")
+                if not next_page:
+                    break
+                if pages >= MAX_PAGES_PER_QUERY:
+                    stats[category] = {"pages": pages, "truncated": True, "provider_total": payload.get("totals", {}).get("players")}
+                    print(f"WARNING: capped {category} at {pages} pages; provider reports {stats[category]['provider_total']} total player hits.")
+                    break
+                page = next_page
+            stats.setdefault(category, {"pages": pages, "truncated": False, "provider_total": payload.get("totals", {}).get("players")})
 
-    ranked = {}
-    for category, records in categories.items():
-        ranked[category] = sorted(
-            records.values(),
-            key=lambda p: p["marketValue"] if p["marketValue"] is not None else -1,
-            reverse=True,
-        )
-
-    total = sum(len(rows) for rows in ranked.values())
-    if total == 0:
+    ranked = {
+        category: sorted(records.values(), key=lambda p: p["marketValue"] if p["marketValue"] is not None else -1, reverse=True)
+        for category, records in categories.items()
+    }
+    if not any(ranked.values()):
         raise RuntimeError("API.SH returned no matching players; previous dataset preserved.")
 
-    data = {
+    result = {
         "updatedAt": datetime.now(timezone.utc).isoformat(),
         "source": "https://api.sh/transfermarkt-api",
         "categories": ranked,
         "counts": {key: len(rows) for key, rows in ranked.items()},
+        "collection": stats,
         "players": [player for rows in ranked.values() for player in rows],
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print("Saved " + ", ".join(f"{key}={len(rows)}" for key, rows in ranked.items()) + f" players; {calls} search calls.")
+    OUTPUT.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print("Saved " + ", ".join(f"{key}={len(rows)}" for key, rows in ranked.items()) + f"; {calls} API calls; details={stats}")
 
 
 if __name__ == "__main__":
