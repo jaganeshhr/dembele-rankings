@@ -25,7 +25,7 @@ function render(){
       const name=document.createElement("td");name.className="player-cell";
       const link=document.createElement("a");link.textContent=p.name||"Unknown player";link.href=p.profileUrl||"#";
       if(p.profileUrl){link.target="_blank";link.rel="noreferrer"}name.append(link);
-      if(p.nationalities?.length){const nat=document.createElement("span");nat.className="nationality";nat.textContent=p.nationalities.join(" · ");name.append(nat)}
+      if(p.nationalities?.length){const nat=document.createElement("span");nat.className="nationality";nat.textContent=p.nationalities.join(", ");name.append(nat)}
       const club=document.createElement("td");club.className="club";club.textContent=p.club||"—";
       const pos=document.createElement("td");pos.className="position";pos.textContent=p.position||"—";
       const age=document.createElement("td");age.className="age";age.textContent=p.age==null?"—":String(p.age);
