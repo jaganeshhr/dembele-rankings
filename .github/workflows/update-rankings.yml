@@ -50,6 +50,7 @@ jobs:
           fi
 
   deploy:
+    if: always()
     needs: update-data
     runs-on: ubuntu-latest
     environment:
