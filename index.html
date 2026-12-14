@@ -3,56 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#202020">
-  <meta name="description" content="Footballers named Dembele, ranked by Transfermarkt market value.">
-  <title>Football Name Rankings</title>
+  <meta name="theme-color" content="#171b21">
+  <meta name="description" content="Football player surname rankings by Transfermarkt market value.">
+  <title>Dembélé Rankings</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <main class="page">
-    <header class="page-header">
-      <a class="wordmark" href="./">Name <span>Rankings</span></a>
-      <span class="updated" id="last-updated">Updated —</span>
-    </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="wordmark" href="./">Dembélé <span>Rankings</span></a>
+      <h1>Players named</h1>
+      <details class="picker" id="category-picker">
+        <summary><span id="selected-category">Dembélé</span><span class="chevron" aria-hidden="true">⌄</span></summary>
+        <ul class="menu" id="category-menu">
+          <li><button type="button" data-category="dembele" aria-current="true">Dembélé <small id="count-dembele">— players</small></button></li>
+          <li><button type="button" data-category="silva">Silva <small id="count-silva">— players</small></button></li>
+          <li><button type="button" data-category="ronaldo">Ronaldo <small id="count-ronaldo">— players</small></button></li>
+          <li><button type="button" data-category="mendy">Mendy <small id="count-mendy">— players</small></button></li>
+        </ul>
+      </details>
+      <p class="summary" id="category-summary">Loading rankings…</p>
+      <label class="search-label" for="search">Search players or clubs</label>
+      <input id="search" type="search" placeholder="Type a name or club" autocomplete="off">
+      <p class="note" id="result-count">—</p>
+      <p class="source-note">Market values in euros. Updated automatically from Transfermarkt data.</p>
+      <p class="updated" id="last-updated">Updated —</p>
+    </aside>
 
-    <section class="intro">
-      <div>
-        <h1>Tracked players</h1>
-        <p><span id="player-count">—</span> players · Ranked by market value</p>
-      </div>
-      <label class="search">
-        <span aria-hidden="true">⌕</span>
-        <input id="search" type="search" placeholder="Search players or clubs" autocomplete="off" aria-label="Search players or clubs">
-      </label>
-    </section>
-
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
+    <main class="content">
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
             <th class="rank">#</th>
-            <th>Player</th>
-            <th>Club</th>
-            <th>Position</th>
-            <th class="numeric">Age</th>
-            <th class="numeric value-heading">Market value <span>EUR</span></th>
-          </tr>
-        </thead>
-        <tbody id="rankings-body">
-          <tr><td colspan="6" class="message">Loading rankings…</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <footer>
-      <span id="result-count">—</span>
-      <span>Market values: <a href="https://www.transfermarkt.com/" target="_blank" rel="noreferrer">Transfermarkt</a></span>
-    </footer>
-    <p class="disclaimer">Market values are estimates and may not reflect actual transfer fees. Data refreshes automatically.</p>
-  </main>
+            <th class="player-col">Player</th>
+            <th class="club-col">Club</th>
+            <th class="position-col">Pos</th>
+            <th class="age-col">Age</th>
+            <th class="value-col">Market value</th>
+          </tr></thead>
+          <tbody id="rankings-body"><tr><td colspan="6" class="message">Loading rankings…</td></tr></tbody>
+        </table>
+      </div>
+      <footer>Market value estimates · Source: <a href="https://www.transfermarkt.com/" target="_blank" rel="noreferrer">Transfermarkt</a></footer>
+    </main>
+  </div>
 </body>
 </html>
