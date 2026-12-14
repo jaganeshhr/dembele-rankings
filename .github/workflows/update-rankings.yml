@@ -12,7 +12,7 @@ on:
       - ".github/workflows/update-rankings.yml"
   workflow_dispatch:
   schedule:
-    - cron: "20 6 * * *"
+    - cron: "20 6 * * 0"
 
 permissions:
   contents: write
