@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - "scripts/update_players.py"
+      - "index.html"
+      - "styles.css"
+      - "app.js"
+      - "data/players.json"
       - ".github/workflows/update-rankings.yml"
   workflow_dispatch:
   schedule:
