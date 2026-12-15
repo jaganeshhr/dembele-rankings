@@ -5,7 +5,7 @@ import os
 import re
 import time
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -22,6 +22,8 @@ SEARCHES = {
 # Search returns 10 players per page. Keep a hard ceiling to protect the
 # monthly API credit allowance, but save the results collected if reached.
 MAX_PAGES_PER_QUERY = 25
+MAX_CALLS_PER_REFRESH = 100
+FREE_CREDIT_RESET_DATE = date(2027, 1, 13)
 TIMEOUT_SECONDS = 120
 
 
@@ -108,6 +110,9 @@ def main():
     api_key = os.environ.get("APISH_KEY", "").strip()
     if not api_key:
         raise RuntimeError("Missing APISH_KEY repository secret.")
+    if datetime.now(timezone.utc).date() < FREE_CREDIT_RESET_DATE:
+        print(f"Skipping Transfermarkt refresh: free API credits reset on {FREE_CREDIT_RESET_DATE.isoformat()}. No API calls were made.")
+        return
 
     categories = {key: {} for key in SEARCHES}
     stats = {}
@@ -117,6 +122,8 @@ def main():
             page = None
             pages = 0
             while True:
+                if calls >= MAX_CALLS_PER_REFRESH:
+                    raise RuntimeError(f"Safety limit reached ({MAX_CALLS_PER_REFRESH} API calls); previous dataset preserved.")
                 payload = request_page(query, page, api_key)
                 calls += 1
                 pages += 1
